@@ -640,11 +640,22 @@
      Выбранный канал уходит скрытым полем channel: у него есть data-label, поэтому
      ICE.packMessage сам кладёт «Канал: Telegram» в message — менеджер видит, куда писать.
      ⚠️ Разметку даёт tpl.chs()/contact_field(), стили — блок «ВЫБОР СПОСОБА СВЯЗИ» в ds.css. */
+  /* ⚠️ Канал по умолчанию читаем из разметки (первая кнопка ряда), а не хардкодом: порядок задаётся
+     в tpl.CHANNELS, и при его смене JS не должен расходиться с HTML. С 26 ноя 2026 первый — WhatsApp. */
+  var _def;
+  function defCh(){
+    if(_def === undefined){
+      var b = document.querySelector('.chs__b');
+      _def = (b && b.getAttribute('data-ch')) || 'wa';
+    }
+    return _def;
+  }
   var CH = {
     phone: {label:'Телефон',  type:'tel',   im:'tel',   ac:'tel',   ph:'+7 ___ ___-__-__', cb:'Перезвоним в течение рабочего дня.'},
     tg:    {label:'Telegram', type:'text',  im:'text',  ac:'off',   ph:'@ник или телефон', cb:'Напишем в Telegram в течение рабочего дня.'},
     wa:    {label:'WhatsApp', type:'tel',   im:'tel',   ac:'tel',   ph:'+7 ___ ___-__-__', cb:'Напишем в WhatsApp в течение рабочего дня.'},
-    mail:  {label:'Почта',    type:'email', im:'email', ac:'email', ph:'name@company.ru',  cb:'Ответим на почту в течение рабочего дня.'}
+    mail:  {label:'Почта',    type:'email', im:'email', ac:'email', ph:'name@company.ru',  cb:'Ответим на почту в течение рабочего дня.'},
+    max:   {label:'MAX',      type:'tel',   im:'tel',   ac:'tel',   ph:'+7 ___ ___-__-__', cb:'Напишем в MAX в течение рабочего дня.'}  /* tkany.com, 2 дек 2026 */
   };
   /* Проверка контакта под выбранный канал. Нужна здесь, а не только на сервере:
      иначе человек жмёт кнопку, ждёт ответ и получает общую ошибку без подсказки, что чинить. */
@@ -686,7 +697,7 @@
     $$('form[data-form]').forEach(function(f){
       /* канал восстанавливаем нажатием на его кнопку — тогда поле, подпись и строка
          «когда ответим» перестроятся штатным обработчиком, без дублирования логики */
-      if(d.ch && d.ch !== 'phone'){
+      if(d.ch && d.ch !== defCh()){
         var b = $('.chs__b[data-ch=' + d.ch + ']', f);
         if(b && b.getAttribute('aria-pressed') !== 'true') b.click();
       }
@@ -744,8 +755,10 @@
          callbackNote() по московскому времени (он учитывает нерабочие часы). */
       var cb = $('[data-cbnote]', f);
       if(cb){
-        if(cb._base === undefined) cb._base = cb.textContent;
-        cb.textContent = k === 'phone' ? cb._base : c.cb;
+        /* В нерабочее время callbackNote() уже подставил текст про «ответим завтра до 11:00» и пометил
+           строку классом is-off. Он нейтрален по каналу, поэтому при переключении его не трогаем:
+           иначе ночью мы пообещали бы ответ «в течение рабочего дня». */
+        if(!cb.classList.contains('is-off')) cb.textContent = c.cb;
       }
       chClearErr(f);
       /* Один раз на форму: сколько людей вообще трогают переключатель — по этому и будет
@@ -753,6 +766,18 @@
          строкой «Канал: …», поэтому дробить цель по каналам незачем. */
       var fid = f.getAttribute('data-form') || 'lead';
       if(!picked[fid]){ picked[fid] = 1; ICE.goal('contact_pick', {form: fid, channel: k}); }
+    }, false);
+    /* Выбор тиража в быстрых формах: сразу записываем ответ и отправляем — второй раз
+       жать кнопку заявки человек не должен (26 ноя 2026). */
+    document.addEventListener('click', function(e){
+      var b = e.target.closest('.lmag__tz button'); if(!b) return;
+      var f = b.closest('form'); if(!f) return;
+      var hid = $('[name=tirazh]', f); if(!hid) return;
+      hid.value = b.getAttribute('data-tzv') || '';
+      $$('.lmag__tz button', f).forEach(function(x){ x.classList.toggle('is-on', x === b); });
+      ICE.goal('tirazh_pick', {form: f.getAttribute('data-form') || '', tirazh: hid.value});
+      if(f.requestSubmit) f.requestSubmit();
+      else f.dispatchEvent(new Event('submit', {cancelable: true, bubbles: true}));
     }, false);
     /* ошибка снимается, как только человек начал править контакт или имя */
     document.addEventListener('input', function(e){
@@ -837,7 +862,7 @@
          никак не подсвечивалось — человек не понимал, что именно не так. */
       var ci = $('[data-ch-input]', f);
       if(ci){
-        var kind = f._ch || 'phone', val = (ci.value || '').trim();
+        var kind = f._ch || defCh(), val = (ci.value || '').trim();
         if(!chValid(kind, val)){
           var ce = $('.cerr', f);
           if(!ce){
@@ -855,13 +880,44 @@
         var tv = (ci.value || '').trim();
         if(tv && !/\d{5}/.test(tv.replace(/\D+/g, '')) && tv.charAt(0) !== '@') ci.value = '@' + tv;
       }
+      /* Один вопрос о тираже — только в быстрых формах «Расчёт» и «Образец» (26 ноя 2026).
+         Спрашиваем ПОСЛЕ того, как контакт введён и кнопка нажата: человек уже вовлечён, а первый
+         экран не растёт (на 360×640 он и так впритык). Нажатие на вариант отправляет форму само,
+         поэтому лишнего действия у человека не появляется. На вкладках «Образцы тканей»
+         и «Видеозвонок» тираж не спрашиваем — там он ни при чём. */
+      var tz = $('[data-tz]', f), tzv = $('[name=tirazh]', f);
+      if(tz && tzv){
+        if(/-(calc|sample)$/.test(f.getAttribute('data-form') || '')){
+          if(!tzv.value){
+            if(tz.hidden){
+              tz.hidden = false;
+              try{ tz.scrollIntoView({block:'nearest', behavior:'smooth'}); }catch(e3){}
+              ICE.goal('tirazh_ask', {form: f.getAttribute('data-form') || ''});
+            }
+            return;
+          }
+        }else{
+          tz.hidden = true; tzv.value = '';
+        }
+      }
       var extra = f._extra ? f._extra() : null;
       // send.php: имя обязательно (от 2 букв) — у форм «только телефон» подставляем «Без имени»; согласие — обязательно
       var payload = {form: f.getAttribute('data-form'), name: (($('[name=name]', f) || {}).value || '').trim() || 'Без имени', phone: (($('[name=phone]', f) || {}).value || '').trim(), message: ICE.packMessage(f, extra), page: location.pathname, consent: agreed ? '1' : ''};
       /* Канал уходит отдельным полем: по нему send.php выбирает ответственного в CRM
          (решение пользователя 4 ноя: звонки — Наталья, переписка — Полина). В message
          он тоже попадает строкой «Канал: …» — это для человека, а поле для машины. */
-      if(f._ch) payload.channel = f._ch;
+      /* ⚠️ Канал шлём ВСЕГДА, когда переключатель есть в форме, — даже если человек его не трогал.
+         До 26 ноя поле уходило только после клика, и при пустом значении send.php считал канал
+         телефоном. Пока по умолчанию стоял телефон, это совпадало; с WhatsApp по умолчанию заявка
+         «напишите мне в WhatsApp» ушла бы телефонному менеджеру. Канал берём из самой формы,
+         а не из первой кнопки страницы: на странице несколько форм. */
+      var chBox = $('[data-chs]', f);
+      if(chBox){
+        var firstB = $('.chs__b', chBox);
+        payload.channel = f._ch || (firstB && firstB.getAttribute('data-ch')) || defCh();
+      }else if(f._ch){
+        payload.channel = f._ch;
+      }
       var utm = ICE.utm(); Object.keys(utm).forEach(function(k){ payload[k] = utm[k]; });
       var cid = ICE.cid(); if(cid) payload.ym_cid = cid;
       /* Номер визита Roistat — по нему он связывает сделку в CRM с рекламным кликом.

@@ -2846,8 +2846,14 @@ img[src*="/media/p/v2-"]{object-position:50% 18%}
   .lhero__frame.lhero__frame--video{order:-2;aspect-ratio:16/9;height:auto;min-height:0;max-height:none;margin:0 0 18px}
 }
 @media (max-width:900px){
-  /* между подзаголовком (order 3) и формой (order 4): у рамки тоже 4, а в разметке она стоит раньше формы */
-  .lhero__frame.lhero__frame--video{order:4;aspect-ratio:16/9;height:auto;min-height:0;max-height:none;margin-top:16px}
+  /* ⚠️ 26 ноя 2026: ролик переехал ПОД форму (order 5, как у обычного фото) — было 4, то есть над ней.
+     Повод: ролик 16:9 выталкивал кнопку заявки за первый экран на всех четырёх посадочных с видео
+     (замер 390×844: низ кнопки 927 при экране 844; 360×640: 822 при 640). Телефоны дают 70 % трафика
+     раздела спорта, то есть большинство людей кнопки просто не видело. Видео остаётся на месте,
+     но ниже формы: порядок стал заголовок → подзаголовок → заявка → ролик → факты.
+     Отменяет для телефона «заголовок → подзаголовок → ролик → форма» от 14 ноя; на компьютере
+     (min-width:901px) ролик по-прежнему сверху, там он кнопку не задевает. */
+  .lhero__frame.lhero__frame--video{order:5;aspect-ratio:16/9;height:auto;min-height:0;max-height:none;margin-top:16px}
 }
 
 /* ══ tkany на телефоне (18 ноя 2026, вопрос клиента «что с мобильной адаптацией») ══
@@ -2877,4 +2883,194 @@ img[src*="/media/p/v2-"]{object-position:50% 18%}
   .pdp__main{aspect-ratio:1}
   .pdp__gal{grid-template-columns:repeat(5,minmax(0,1fr))}
   [data-site="tkany"] .logos > *{min-height:64px;padding:12px 8px;text-align:center}
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   ШАГ «КАКОЙ ТИРАЖ» В БЫСТРЫХ ФОРМАХ (26 ноя 2026)
+   Появляется после нажатия кнопки заявки в лид-магнитах «Расчёт» и «Образец»;
+   нажатие на вариант сразу отправляет заявку. В первом экране места не занимает,
+   пока скрыт, — поэтому кнопка остаётся в экране даже на 360×640.
+   ───────────────────────────────────────────────────────────────────────── */
+.lmag__tz{margin:-2px 0 10px;padding:10px;background:var(--cream-2);border-left:3px solid var(--yellow)}
+.lmag__tz[hidden]{display:none}
+.dark .lmag__tz{background:rgba(244,241,232,.06)}
+.lmag__tzq{display:block;margin-bottom:8px;font-size:13px;font-weight:500;color:var(--ink)}
+.dark .lmag__tzq{color:var(--on-dark)}
+.lmag__tzrow{display:flex;flex-wrap:wrap;gap:6px}
+.lmag__tzrow button{flex:1 1 auto;min-height:38px;padding:7px 12px;font:inherit;font-size:13px;
+  color:var(--ink);background:var(--paper);border:1px solid var(--line);cursor:pointer;
+  transition:background .14s,border-color .14s,color .14s}
+.lmag__tzrow button:hover,.lmag__tzrow button:focus-visible{background:var(--yellow);border-color:var(--yellow)}
+.lmag__tzrow button.is-on{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.dark .lmag__tzrow button{color:var(--on-dark);background:transparent;border-color:rgba(244,241,232,.3)}
+.dark .lmag__tzrow button:hover,.dark .lmag__tzrow button:focus-visible{color:var(--ink)}
+@media (max-width:560px){
+  .lmag__tz{padding:9px}
+  .lmag__tzrow button{font-size:12.5px;padding:7px 10px;min-height:36px}
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   УЗКИЕ ТЕЛЕФОНЫ 360 px: ДОЖИМАЕМ КНОПКУ ЗАЯВКИ В ПЕРВЫЙ ЭКРАН (26 ноя 2026)
+   После переноса ролика под форму кнопка вернулась в экран на 19 парах из 20
+   (размеры взяты из Метрики: 414×896 — 27 % телефонов, 360×800 — 7,4 %, 390×844 — 7,4 %).
+   Осталась «Спортивная одежда» на 360×800: офферный заголовок от 30 окт на узком экране
+   переносится в лишнюю строку, не хватало 10 px. Срезаем отступы, поля и кегль не трогаем.
+   ⚠️ Экраны ниже 700 px высоты (375×667) — 1,7 % визитов, под них не подгоняем.
+   ───────────────────────────────────────────────────────────────────────── */
+@media (max-width:380px){
+  .lhero__eyebrow{margin-bottom:7px}
+  .lhero__lead{margin-top:11px;font-size:15px;line-height:1.36}
+  .lhero__side .lmag{margin-top:12px}
+  /* ряд каналов одной строкой без иконок — тем же приёмом, что на низких экранах
+     (сетка 2x2 стоила 107 px). Подписи остаются: по ним человек и выбирает канал. */
+  .lmag .chs__row{display:flex}
+  .lmag .chs__b{min-height:36px;padding:6px 3px;font-size:11.5px;
+    border-bottom:0;border-right:1px solid var(--ink)}
+  .lmag .chs__b:last-child{border-right:0}
+  .lmag .chs__b svg{display:none}
+  .lmag .field--tight{margin-bottom:6px}
+  .lmag .field--tight>.input{min-height:42px;padding-top:8px;padding-bottom:8px}
+}
+
+/* ─────────────────────────────────────────────────────────────────────────
+   МИНИ-КАЛЬКУЛЯТОР «ВМЕСТО КИТАЯ» ПОД ПЕРВЫМ ЭКРАНОМ (26 ноя 2026)
+   Полный калькулятор лежит на 46 % длины, и за месяц его тронули 2 человека из 200.
+   Здесь три поля и сразу ответ: слева ввод, справа цена за штуку и кнопка к нашему расчёту.
+   ───────────────────────────────────────────────────────────────────────── */
+.kmini-sec{padding-top:clamp(26px,4vh,46px);padding-bottom:clamp(26px,4vh,46px)}
+.kmini{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:0;border:1px solid var(--ink);background:var(--paper)}
+.kmini__form{padding:clamp(16px,2vw,24px);border-right:1px solid var(--ink)}
+.kmini__lbl{display:block;margin-bottom:14px}
+.kmini__fs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.kmini__f{display:block;min-width:0}
+.kmini__f > span:first-child{display:block;margin-bottom:6px;font-size:12.5px;color:var(--ink-2)}
+.kmini__in{position:relative;display:block}
+.kmini__in input{width:100%;min-height:48px;padding:0 42px 0 12px;font:inherit;font-size:17px;
+  color:var(--ink);background:var(--cream);border:1px solid var(--line);appearance:textfield}
+.kmini__in input:focus{outline:2px solid var(--ink);outline-offset:-2px}
+.kmini__in i{position:absolute;right:12px;top:50%;transform:translateY(-50%);font-style:normal;
+  font:400 12px/1 var(--f-mono);color:var(--ink-3)}
+.kmini__hint{margin:12px 0 0;font-size:12.5px;color:var(--ink-3)}
+.kmini__hint a{border-bottom:1px solid var(--line)}
+.kmini__hint a:hover{border-color:var(--ink);background:var(--yellow)}
+.kmini__out{padding:clamp(16px,2vw,24px);background:var(--cream-2);display:flex;flex-direction:column;justify-content:center}
+.kmini__big{margin:10px 0 0;font:400 clamp(32px,4.4vw,46px)/1 var(--f-head);letter-spacing:-.03em}
+.kmini__big small{font-size:15px;letter-spacing:0;color:var(--ink-2)}
+.kmini__sum{margin:8px 0 0;font-size:13.5px;color:var(--ink-2)}
+.kmini__sum b{font-weight:600;color:var(--ink)}
+.kmini__btn{margin-top:16px;width:100%}
+@media (max-width:900px){
+  .kmini{grid-template-columns:1fr}
+  .kmini__form{border-right:0;border-bottom:1px solid var(--ink)}
+}
+@media (max-width:560px){
+  .kmini__fs{grid-template-columns:1fr 1fr}
+  .kmini__f:first-child{grid-column:1/-1}
+  .kmini__in input{min-height:44px;font-size:16px}
+}
+
+/* ═══ tkany: замечания клиента к показу (2 дек 2026) ═══════════════════════════════════════════
+   три цены за метр, прайс-листы с валютой, калькулятор доставки, контакты со схемой, цены в подборке */
+.pcard__meta b{font-weight:600;color:var(--ink)}
+.pcard__tiers{margin-top:4px;font:400 11px/1.45 var(--f-mono);letter-spacing:.02em;color:var(--ink-2)}
+.phead__links{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ptiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);margin-top:-4px}
+.ptiers[hidden]{display:none}
+.ptiers__c{display:grid;gap:2px;padding:10px 12px;border-left:1px solid var(--line)}
+.ptiers__c:first-child{border-left:0}
+.ptiers__c b{font-weight:500;font-size:17px;letter-spacing:-.02em}
+.ptiers__q{font:400 10.5px/1.3 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
+.ptiers__s{font-size:12px;color:var(--ink-3)}
+.ptiers__c.is-best{background:var(--butter)}
+/* прайс-лист */
+.plist__bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:12px}
+.plist__rate{display:inline-flex;align-items:center;gap:8px;font-size:14px}
+.plist__rate[hidden]{display:none}
+.plist__rate .input{width:96px;min-height:36px;padding:6px 10px}
+.plist__q{flex:1 1 220px;min-height:36px;padding:6px 12px;max-width:340px}
+.plist__note{font-size:13.5px;margin-bottom:18px}
+.plist__wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.plist__t{min-width:820px}
+.plist__t th{width:auto;vertical-align:bottom}
+.plist__t th small{font-size:10px;letter-spacing:.04em;color:var(--ink-3);text-transform:none}
+.plist__t .num{text-align:right;white-space:nowrap;padding-left:14px}
+.plist__t th.num{text-align:right}
+.plist__msub{display:none}
+.pcard__tiers span+span::before{content:" · "}
+.dlayout{display:grid;grid-template-columns:minmax(0,1fr) 620px;gap:var(--gap);align-items:start}
+.dlayout .dcalc{grid-template-columns:1fr;margin-bottom:0}
+.dlayout .dframe iframe{max-width:none}
+.kmap__route .steps{margin-top:6px}
+.plist__t td{padding:10px 0}
+.plist__t td:first-child{padding-right:12px}
+.plist__t tbody tr:hover td{background:var(--paper)}
+.plist__t tr.is-hit td{background:var(--butter)}
+.plist__sub{display:block;margin-top:2px;font-size:12.5px;color:var(--ink-3)}
+.plist__g th{padding-top:28px;font-size:12px;color:var(--ink);width:auto}
+/* цены в подборке образцов */
+.sprice{margin:16px 0 22px;padding:14px;background:var(--paper);border:1px solid var(--line)}
+.sprice[hidden]{display:none}
+.sprice p{margin:6px 0 12px;font-size:13.5px}
+.sprice__btns{display:flex;flex-wrap:wrap;gap:8px}
+.slist .slist__p{margin-top:3px;text-transform:none;letter-spacing:0;color:var(--ink)}
+/* доставка */
+.dcalc{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:var(--gap);margin-bottom:32px}
+.dcalc__in,.dcalc__out{border:1px solid var(--line);padding:clamp(16px,2vw,28px);display:grid;gap:14px;align-content:start}
+.dcalc__out{background:var(--paper)}
+.dcalc__from{display:grid;gap:4px}
+.dcalc__from b{font-weight:500;font-size:20px;letter-spacing:-.02em}
+.dcalc__dims{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.dcalc__res{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+.dcalc__res div{display:grid;gap:2px;padding:10px 0;border-bottom:1px solid var(--line)}
+.dcalc__res span{font:400 10.5px/1.3 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-2)}
+.dcalc__res b{font-weight:500;font-size:18px}
+.dframe{display:grid;gap:12px}
+.dframe iframe{width:100%;max-width:640px;height:720px;border:1px solid var(--line);background:#fff}
+/* контакты */
+.kdept{margin-bottom:48px}
+.kdept h2{margin-bottom:18px}
+.kpers{border-top:1px solid var(--line);padding-top:14px;display:grid;gap:4px}
+.kpers b{font-weight:500;font-size:19px;letter-spacing:-.02em}
+.kmap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--gap);margin-top:clamp(32px,4vw,56px)}
+.kmap h2{margin-bottom:14px}
+.kscheme{margin:0}
+.kscheme img{width:100%;height:auto;border:1px solid var(--line);background:#fff}
+.kscheme figcaption{margin-top:8px;font-size:13px}
+.kmap__map iframe{width:100%;height:clamp(320px,34vw,460px);border:1px solid var(--line);display:block}
+@media (max-width:1100px){.dlayout{grid-template-columns:1fr}.dlayout .dframe iframe{max-width:640px}}
+@media (max-width:640px){
+  .pcard__tiers span{display:block}
+  .pcard__tiers span+span::before{content:none}
+  .plist__t{min-width:0}
+  .plist__t thead{display:none}
+  .plist__t tbody tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:14px 0;border-bottom:1px solid var(--line)}
+  .plist__t tbody tr[hidden]{display:none}
+  .plist__t tbody td{border:0;padding:0}
+  .plist__t td.plist__art,.plist__t td.plist__name,.plist__t td[colspan="3"]{grid-column:1/-1}
+  .plist__t td.plist__meta{display:none}
+  .plist__t td.num{text-align:left;padding-left:0;font-size:15px}
+  .plist__t td.num[data-l]::before{content:attr(data-l);display:block;margin-bottom:2px;font:400 10px/1.3 var(--f-mono);letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+  .plist__msub{display:block}
+  .plist__t tr.plist__g{display:block;padding:0}
+  .plist__t tr.plist__g th{display:block;padding:26px 0 8px;border-bottom:1px solid var(--line)}
+  .plist__bar .btn{flex:1 1 auto}
+}
+@media (max-width:900px){
+  .dcalc,.kmap{grid-template-columns:1fr}
+  .dcalc__dims{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ptiers__c{padding:8px 10px}
+  .ptiers__c b{font-size:15px}
+}
+@media (max-width:420px){
+  .ptiers__s{display:none}
+  .plist__q{max-width:none}
+}
+/* печать прайс-листа: только таблица */
+@media print{
+  .ubar,.head,.site-foot,footer,.crumbs,.plist__bar,.plist__note,.draft-note,.cookie,.toast,.mbar-buy,.dveil,.veil,.drawer,[data-drawer],.sheet,#cpk7-review{display:none!important}
+  body{background:#fff}
+  .plist__t{min-width:0;font-size:11px}
+  .plist__t a{color:inherit;text-decoration:none}
+  .plist__t tr{break-inside:avoid}
+  .phead{padding-top:0}
 }

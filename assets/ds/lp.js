@@ -25,6 +25,14 @@
       }
       if(hid) hid.value = b.textContent.trim();
       if(form && b.getAttribute('data-form')) form.setAttribute('data-form', b.getAttribute('data-form'));
+      /* Шаг «какой тираж» относится только к «Расчёту» и «Образцу»: при смене вкладки прячем его
+         и стираем ответ, иначе тираж уехал бы в заявку на образцы тканей (26 ноя 2026). */
+      if(form){
+        var tz = form.querySelector('[data-tz]'), tzv = form.querySelector('[name=tirazh]');
+        if(tz) tz.hidden = true;
+        if(tzv) tzv.value = '';
+        if(tz) Array.prototype.forEach.call(tz.querySelectorAll('button'), function(x){ x.classList.remove('is-on'); });
+      }
       if(focus) b.focus();
     }
     btns.forEach(function(b, i){
@@ -72,6 +80,42 @@
   }
 
   /* 5. Калькулятор «Китай»: себестоимость одного изделия из Китая на складе покупателя (пересобран 19 окт 2026) */
+  /* 5a. Мини-калькулятор под первым экраном (26 ноя 2026): три поля, остальное — средние значения,
+     те же, что стоят по умолчанию в полном калькуляторе ниже. Повод: полный за месяц тронули
+     2 человека из 200, он лежит на 46 % длины. Формула одна и та же, чтобы цифры не расходились. */
+  var kmini = $('[data-kmini]');
+  if(kmini){
+    var mf = new Intl.NumberFormat('ru-RU', {maximumFractionDigits:0});
+    var D = {rate:11.5, deliv:550, customs:30, agent:4, defect:3, docs:30000};
+    var mv = function(n){
+      var el = kmini.querySelector('[name=' + n + ']');
+      var x = el ? parseFloat(String(el.value).replace(',', '.')) : 0;
+      return isFinite(x) ? x : 0;
+    };
+    var msum = '';
+    var mrun = function(){
+      var goods = mv('mprice') * D.rate, agent = goods * D.agent / 100,
+          deliv = mv('mweight') * D.deliv, customs = (goods + deliv) * D.customs / 100,
+          qty = Math.max(1, mv('mqty')), docs = D.docs / qty,
+          base = goods + agent + deliv + customs + docs,
+          unit = base / (1 - D.defect / 100);
+      kmini.querySelector('[data-kmini-unit]').textContent = mf.format(unit);
+      kmini.querySelector('[data-kmini-total]').textContent = mf.format(unit * qty);
+      msum = 'Китай: ' + mv('mprice') + ' ¥, партия ' + qty + ' шт → ' + mf.format(unit) + ' ₽/шт на складе';
+    };
+    var mused = false;
+    kmini.addEventListener('input', function(){
+      mrun();
+      if(!mused){ mused = true; track('calc_use', {where: 'hero'}); }
+    });
+    mrun();
+    var mbtn = kmini.querySelector('[data-calc-send]');
+    if(mbtn) mbtn.addEventListener('click', function(){
+      $$('input[name=calc]').forEach(function(h){ h.value = msum; });
+      track('calc_send', {where: 'hero'});
+    });
+  }
+
   var calc = $('[data-kcalc]');
   if(calc){
     var nf = new Intl.NumberFormat('ru-RU', {maximumFractionDigits:0});

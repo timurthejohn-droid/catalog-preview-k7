@@ -25,7 +25,7 @@
     $$('[data-samples-count]').forEach(function(c){ c.textContent = a.length || ''; c.setAttribute('data-n', a.length); });
     $$('[data-sample-btn]').forEach(function(b){
       var on = !!set[b.getAttribute('data-sku')]; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      var t = b.querySelector('[data-t]'); if(t) t.textContent = on ? (b.getAttribute('data-on') || 'В подборке ✓') : (b.getAttribute('data-off') || 'Получить образец');
+      var t = b.querySelector('[data-t]'); if(t) t.textContent = on ? (b.getAttribute('data-on') || 'Образец выбран ✓') : (b.getAttribute('data-off') || 'Получить образец');
     });
     renderSheet();
   }
@@ -33,20 +33,61 @@
     var b = e.target.closest('[data-sample-btn]'); if(!b) return;
     e.preventDefault(); e.stopPropagation();
     var on = S.toggle(itemFrom(b));
-    if(on) ICE.toast('Образец добавлен: ' + b.getAttribute('data-art') + ' — ' + b.getAttribute('data-color'), 'Открыть подборку', function(){ ICE.openSheet('samples'); });
+    if(on) ICE.toast('Образец добавлен: ' + b.getAttribute('data-art') + ' — ' + b.getAttribute('data-color'), 'Выбранные образцы', function(){ ICE.openSheet('samples'); });
   });
   document.addEventListener('samples:change', syncButtons);
   addEventListener('storage', function(e){ if(e.key === KEY) syncButtons(); });
 
+  /* Цены по выбранным образцам (2 дек 2026, вопрос клиента «может быть, запрос цен по подборке?»): таблица цен
+     грузится только при открытой подборке; её можно скачать или сразу запросить счёт на все выбранные ткани. */
+  var PR = null, prLoading = false;
+  function loadPrices(box){
+    if(PR || prLoading || !box) return; prLoading = true;
+    fetch(box.getAttribute('data-src')).then(function(r){ return r.json(); }).then(function(d){ PR = d; renderSheet(); }).catch(function(){ prLoading = false; });
+  }
+  function priceLine(sku){
+    var p = PR && PR[sku]; if(!p) return '';
+    if(p[0] && p[1]) return 'до 10 м ' + rub(p[0]) + ' ₽ · от 10 м ' + rub(p[1]) + ' ₽ · от рулона ' + rub(p[2]) + ' ₽ / ' + p[3];
+    return p[2] ? rub(p[2]) + ' ₽ / ' + p[3] : 'цена по запросу';
+  }
   function renderSheet(){
     var s = document.getElementById('samples'); if(!s) return;
     var a = S.all(), list = $('[data-samples-list]', s), empty = $('[data-samples-empty]', s), form = $('form', s), n = $('[data-samples-n]', s);
+    var pbox = $('[data-samples-prices]', s);
     if(n) n.textContent = a.length ? '(' + a.length + ')' : '';
     empty.hidden = !!a.length; list.hidden = !a.length; if(form && !form.classList.contains('is-sent')) form.hidden = !a.length;
+    if(pbox){ pbox.hidden = !a.length; if(a.length && s.classList.contains('is-open')) loadPrices(pbox); }
     list.innerHTML = a.map(function(x){
-      return '<li><a href="' + esc(x.url) + '"><img src="' + esc(x.img) + '" alt=""></a><div><div class="n">' + esc(x.art) + '</div><div class="m">' + esc(x.color) + ' · ' + esc(x.sku) + '</div></div><button type="button" data-rm="' + esc(x.sku) + '">Убрать</button></li>';
+      var pl = priceLine(x.sku);
+      return '<li><a href="' + esc(x.url) + '"><img src="' + esc(x.img) + '" alt=""></a><div><div class="n">' + esc(x.art) + '</div><div class="m">' + esc(x.color) + ' · ' + esc(x.sku) + '</div>' +
+        (pl ? '<div class="m slist__p">' + esc(pl) + '</div>' : '') + '</div><button type="button" data-rm="' + esc(x.sku) + '">Убрать</button></li>';
     }).join('');
   }
+  /* подборка открылась (кнопкой или из тоста) — подгружаем цены */
+  var _openSheet = ICE.openSheet;
+  ICE.openSheet = function(id, prep){ _openSheet(id, prep); if(id === 'samples'){ var b = $('#samples [data-samples-prices]'); if(b && S.all().length) loadPrices(b); } };
+  function csvDownload(name, rows){
+    var txt = '\ufeff' + rows.map(function(r){ return r.map(function(c){ c = String(c == null ? '' : c); return /[";\n]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c; }).join(';'); }).join('\r\n');
+    var url = URL.createObjectURL(new Blob([txt], {type: 'text/csv;charset=utf-8'}));
+    var a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function(){ URL.revokeObjectURL(url); a.remove(); }, 500);
+  }
+  ICE.csvDownload = csvDownload;
+  function today(){ var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  document.addEventListener('click', function(e){
+    if(e.target.closest('[data-samples-csv]')){
+      var rows = [['Артикул цвета', 'Ткань', 'Цвет', 'До 10 м, ₽', 'От 10 м, ₽', 'От рулона, ₽', 'Единица']];
+      S.all().forEach(function(x){ var p = (PR && PR[x.sku]) || [null, null, null, '']; rows.push([x.sku, x.art, x.color, p[0] || '', p[1] || '', p[2] || '', p[3]]); });
+      csvDownload('tkany-vybrannye-obrazcy-' + today() + '.csv', rows);
+    }
+    if(e.target.closest('[data-samples-invoice]')){
+      var subj = 'Счёт на выбранные ткани: ' + S.all().map(function(x){ return x.art + ' — ' + x.color + ' (' + x.sku + ')'; }).join('; ');
+      var inv = document.getElementById('invoice'); if(!inv) return;
+      var h = $('[name=subject]', inv); if(h) h.value = subj;
+      var v = $('[data-subject-view]', inv); if(v) v.textContent = subj;
+      ICE.openSheet('invoice');
+    }
+  });
   document.addEventListener('click', function(e){ var r = e.target.closest('[data-rm]'); if(r){ S.remove(r.getAttribute('data-rm')); } });
   function samplesForm(){
     var s = document.getElementById('samples'); if(!s) return;
@@ -71,7 +112,7 @@
       comp: function(a){ return [a.cg]; }, d: function(a){ return [dbucket(a.d)]; }, w: function(a){ return [a.w ? String(a.w) : null]; },
       b: function(a){ return [a.b]; }, c: function(a){ return [a.c]; }, pr: function(a){ return [a.pb]; }
     };
-    var state = {sort: 'pop', view: 'arts', inStock: false, sel: {}};
+    var state = {sort: 'art', view: 'arts', inStock: false, sel: {}};
     FAC.forEach(function(f){ state.sel[f.k] = []; });
     /* из адресной строки */
     var q = new URLSearchParams(location.search);
@@ -104,7 +145,8 @@
         if(s === 'price-desc') return (y.p || 0) - (x.p || 0);
         if(s === 'dens') return (x.d || 1e9) - (y.d || 1e9);
         if(s === 'name') return x.n.localeCompare(y.n, 'ru');
-        return x.o - y.o;
+        if(s === 'pop') return x.o - y.o;
+        return x.ao - y.ao;  /* по артикулу — по умолчанию (2 дек 2026) */
       });
     }
     /* панель фильтров */
@@ -187,8 +229,11 @@
       /* адрес */
       var p = new URLSearchParams();
       FAC.forEach(function(f){ if(state.sel[f.k].length) p.set(f.k, state.sel[f.k].join(',')); });
-      if(state.inStock) p.set('in', '1'); if(state.sort !== 'pop') p.set('sort', state.sort); if(state.view === 'colors') p.set('view', 'colors');
+      if(state.inStock) p.set('in', '1'); if(state.sort !== 'art') p.set('sort', state.sort); if(state.view === 'colors') p.set('view', 'colors');
       var qs = p.toString(); history.replaceState(null, '', location.pathname + (qs ? '?' + qs : ''));
+      /* почта в окне «Связаться» — отдела выбранного раздела (2 дек 2026, замечание клиента про /shop/?s=tent-tkany) */
+      var ss = state.sel.s || [], mode = !ss.length ? '' : ss.every(function(x){ return x === 'trikotazh'; }) ? 'knit' : ss.indexOf('trikotazh') < 0 ? 'tech' : '';
+      $$('#contact [data-mail]').forEach(function(li){ li.hidden = !!mode && li.getAttribute('data-mail') !== mode; });
       if(scrollTop && root.getBoundingClientRect().top < 0) root.scrollIntoView({behavior:'auto'});
     }
     /* фильтр «Цвет»: карточка показывает первый подходящий цвет (как у Patagonia) */
@@ -222,8 +267,8 @@
       return '<article class="pcard ccard"><a class="pcard__media" href="' + c[5] + '"><img src="' + c[3] + '" alt="' + esc(a.n + ', ' + c[1]) + '" loading="lazy">' +
         '<span class="pcard__badges">' + (c[7] ? '' : '<span class="badge badge--g">Под заказ</span>') + '</span></a>' +
         '<div class="pcard__body"><h3 class="pcard__name"><a href="' + c[5] + '">' + esc(c[1]) + '</a></h3><p class="pcard__meta">' + esc(a.n) + ' · ' + esc(c[0]) + '</p>' +
-        '<p class="pcard__price">' + (c[6] ? rub(c[6]) + ' ₽ <small>/ ' + esc(a.un) + '</small>' : '<small>Цена по запросу</small>') + '</p></div>' +
-        '<button type="button" class="pcard__quick" data-sample-btn data-sku="' + esc(c[0]) + '" data-art="' + esc(a.n) + '" data-color="' + esc(c[1]) + '" data-img="' + c[4] + '" data-url="' + c[5] + '"><span data-t>Получить образец</span></button></article>';
+        '<p class="pcard__price">' + (c[6] ? rub(c[6]) + ' ₽ <small>/ ' + esc(a.un) + (a.tr ? ' от рулона' : '') + '</small>' : '<small>Цена по запросу</small>') + '</p></div>' +
+        (a.pc ? '' : '<button type="button" class="pcard__quick" data-sample-btn data-sku="' + esc(c[0]) + '" data-art="' + esc(a.n) + '" data-color="' + esc(c[1]) + '" data-img="' + c[4] + '" data-url="' + c[5] + '"><span data-t>Получить образец</span></button>') + '</article>';
     }
     function plural(n, a, b, c){ var m = n % 100, k = n % 10; if(m > 10 && m < 20) return c; if(k === 1) return a; if(k > 1 && k < 5) return b; return c; }
     $('[data-sort]', root).value = state.sort;
@@ -254,8 +299,14 @@
       $$('[data-c-name]', root).forEach(function(e){ e.textContent = c.name; });
       $$('[data-c-sku]', root).forEach(function(e){ e.textContent = c.sku; });
       $$('[data-c-sup]', root).forEach(function(e){ e.textContent = c.sup ? '«' + c.sup + '»' : ''; });
-      $$('[data-c-price]').forEach(function(e){ e.innerHTML = c.price ? rub(c.price) + ' ₽ <small>/ ' + esc(d.un) + '</small>' : '<small>Цена по запросу</small>'; });
-      $$('[data-c-stock]', root).forEach(function(e){ e.textContent = c.in ? 'В наличии на складе в СПб' : 'Под заказ'; e.classList.toggle('is-out', !c.in); });
+      var roll = d.roll ? ' (' + d.roll + ' м)' : '';
+      $$('[data-c-price]').forEach(function(e){ e.innerHTML = !c.price ? '<small>Цена по запросу</small>' : c.tiers ? rub(c.tiers[2]) + ' ₽ <small>/ ' + esc(d.un) + ' от рулона' + roll + '</small>' : rub(c.price) + ' ₽ <small>/ ' + esc(d.un) + '</small>'; });
+      $$('[data-c-tiers]', root).forEach(function(e){
+        e.hidden = !c.tiers; if(!c.tiers) return;
+        var cells = [['до 10 м', 'розница', c.tiers[0]], ['от 10 м', 'на отрез', c.tiers[1]], ['от рулона', 'опт', c.tiers[2]]];
+        e.innerHTML = cells.map(function(x, i){ return '<div class="ptiers__c' + (i === 2 ? ' is-best' : '') + '"><span class="ptiers__q">' + esc(x[0]) + '</span><b>' + rub(x[2]) + ' ₽</b><span class="ptiers__s">' + x[1] + '</span></div>'; }).join('');
+      });
+      $$('[data-c-stock]', root).forEach(function(e){ e.textContent = !c.in ? 'Под заказ' : c.bal ? 'В наличии: ' + rub(c.bal) + ' м на складе в СПб' : 'В наличии на складе в СПб'; e.classList.toggle('is-out', !c.in); });
       $$('.pdp__sws .sw', root).forEach(function(s, k){ s.classList.toggle('is-sel', k === i); s.setAttribute('aria-checked', k === i ? 'true' : 'false'); });
       bSample.forEach(function(b){ b.setAttribute('data-sku', c.sku); b.setAttribute('data-color', c.name); b.setAttribute('data-img', c.sw); b.setAttribute('data-url', c.url); });
       bInv.forEach(function(b){ b.setAttribute('data-subject', d.n + ' (арт. ' + d.code + ') — ' + c.name + ', ' + c.sku); });
@@ -280,6 +331,83 @@
     sel(cur, false);
   }
 
-  function init(){ samplesForm(); cardSwatches(); plp(); pdp(); syncButtons(); }
+  /* ── прайс-лист (2 дек 2026, замечания клиента) ───────────────────────────
+     Цены в разметке — в рублях (data-rub). Валюта ₽ / $ / € пересчитывает по курсу; по умолчанию — курс, которым
+     склад считает рублёвые цены из валютных (из выгрузки), его можно поменять или взять курс ЦБ на сегодня.
+     «Скачать» отдаёт .csv (открывается в Excel) в выбранной валюте; «Печать / PDF» — печать страницы без шапки. */
+  function pricelist(){
+    var root = $('[data-plist]'); if(!root) return;
+    var note = $('[data-plist-note]', root), box = $('[data-rate-box]', root), inp = $('[data-rate]', root), sym = $('[data-rate-sym]', root);
+    var rates = {RUB: 1, USD: +note.getAttribute('data-usd') || 0, EUR: +note.getAttribute('data-eur') || 0}, cur = 'RUB';
+    var S_ = {RUB: '₽', USD: '$', EUR: '€'};
+    function fmt(v){
+      if(cur === 'RUB') return rub(v) + ' ₽';
+      var x = v / rates[cur]; return (x < 100 ? x.toFixed(2) : x.toFixed(0)).replace('.', ',') + ' ' + S_[cur];
+    }
+    function val(v){ return cur === 'RUB' ? Math.round(v) : +(v / rates[cur]).toFixed(2); }
+    function paint(){
+      $$('[data-rub]', root).forEach(function(td){ td.textContent = fmt(+td.getAttribute('data-rub')); });
+      $$('[data-cur]', root).forEach(function(b){ b.classList.toggle('is-on', b.getAttribute('data-cur') === cur); });
+      box.hidden = cur === 'RUB'; if(cur !== 'RUB'){ sym.textContent = S_[cur]; inp.value = rates[cur]; }
+    }
+    $$('[data-cur]', root).forEach(function(b){ b.addEventListener('click', function(){
+      var c = b.getAttribute('data-cur'); if(c !== 'RUB' && !rates[c]){ ICE.toast('Нет курса — впишите его вручную'); }
+      cur = c; paint();
+    }); });
+    inp.addEventListener('input', function(){ var v = parseFloat(String(inp.value).replace(',', '.')); if(v > 0){ rates[cur] = v; $$('[data-rub]', root).forEach(function(td){ td.textContent = fmt(+td.getAttribute('data-rub')); }); } });
+    $('[data-rate-cbr]', root).addEventListener('click', function(){
+      fetch('https://www.cbr-xml-daily.ru/daily_json.js').then(function(r){ return r.json(); }).then(function(d){
+        rates.USD = +d.Valute.USD.Value.toFixed(2); rates.EUR = +d.Valute.EUR.Value.toFixed(2); paint();
+        ICE.toast('Курс ЦБ на ' + new Date(d.Date).toLocaleDateString('ru-RU') + ': $ ' + rates.USD + ' ₽, € ' + rates.EUR + ' ₽');
+      }).catch(function(){ ICE.toast('Не получилось загрузить курс ЦБ — впишите его вручную'); });
+    });
+    var q = $('[data-plist-q]', root);
+    q.addEventListener('input', function(){
+      var t = q.value.trim().toLowerCase();
+      $$('tbody tr[data-q]', root).forEach(function(tr){ tr.hidden = !!t && tr.getAttribute('data-q').indexOf(t) < 0; });
+      $$('tbody tr.plist__g', root).forEach(function(g){ var n = g.nextElementSibling, any = false; while(n && !n.classList.contains('plist__g')){ if(!n.hidden) any = true; n = n.nextElementSibling; } g.hidden = !any; });
+    });
+    $('[data-plist-print]', root).addEventListener('click', function(){ window.print(); });
+    $('[data-plist-csv]', root).addEventListener('click', function(){
+      var rows = [], head = $$('thead th', root).map(function(th){ var t = th.innerHTML.replace(/<br\s*\/?>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim(); return t + (/рулона|10 м/.test(t) ? ', ' + S_[cur] : ''); });
+      rows.push(head);
+      $$('tbody tr', root).forEach(function(tr){
+        if(tr.hidden) return;
+        if(tr.classList.contains('plist__g')){ rows.push([tr.textContent.trim()]); return; }
+        var r = [];
+        $$('td', tr).forEach(function(td){
+          var v = td.getAttribute('data-rub'), cs = +td.getAttribute('colspan') || 1;
+          var sub = td.querySelector('.plist__sub:not(.plist__msub)');
+          var t = v ? String(val(+v)).replace('.', ',') : td.querySelector('.plist__msub') ? td.firstChild.textContent + (sub ? ' (' + sub.textContent + ')' : '') : td.textContent.trim();
+          r.push(t); for(var i = 1; i < cs; i++) r.push('');
+        });
+        rows.push(r);
+      });
+      csvDownload(root.getAttribute('data-file') + '-' + today() + '-' + cur + '.csv', rows);
+    });
+    paint();
+    /* переход из карточки артикула: #a-101 — строка подсвечена */
+    if(location.hash){ var tr = document.getElementById(location.hash.slice(1)); if(tr){ tr.classList.add('is-hit'); setTimeout(function(){ tr.scrollIntoView({block: 'center'}); }, 60); } }
+  }
+
+  /* ── помощник расчёта доставки: из Санкт-Петербурга, объём из габаритов (2 дек 2026) ── */
+  function dcalc(){
+    var root = $('[data-dcalc]'); if(!root) return;
+    function v(k){ var el = $('[data-dc="' + k + '"]', root); return el ? parseFloat(String(el.value).replace(',', '.')) || 0 : 0; }
+    function upd(){
+      var to = ($('[data-dc="to"]', root).value || '').trim();
+      var vol = v('l') * v('w') * v('h') / 1e6 * (v('n') || 1), kg = v('kg');
+      var volT = vol ? (vol < 0.01 ? vol.toFixed(3) : vol.toFixed(2)).replace('.', ',') + ' м³' : '—';
+      $('[data-dc-out="to"]', root).textContent = to || '—';
+      $('[data-dc-out="v"]', root).textContent = volT;
+      $('[data-dc-out="kg"]', root).textContent = kg ? String(kg).replace('.', ',') + ' кг' : '—';
+      var b = $('[data-dc-ask]', root);
+      b.setAttribute('data-subject', 'Расчёт доставки: Санкт-Петербург → ' + (to || 'город не указан') +
+        (vol ? ', объём ' + volT : '') + (v('l') ? ' (' + v('l') + '×' + v('w') + '×' + v('h') + ' см, мест ' + (v('n') || 1) + ')' : '') + (kg ? ', вес ' + kg + ' кг' : ''));
+    }
+    root.addEventListener('input', upd); upd();
+  }
+
+  function init(){ samplesForm(); cardSwatches(); plp(); pdp(); pricelist(); dcalc(); syncButtons(); }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
