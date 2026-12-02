@@ -25,7 +25,7 @@
     $$('[data-samples-count]').forEach(function(c){ c.textContent = a.length || ''; c.setAttribute('data-n', a.length); });
     $$('[data-sample-btn]').forEach(function(b){
       var on = !!set[b.getAttribute('data-sku')]; b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false');
-      var t = b.querySelector('[data-t]'); if(t) t.textContent = on ? (b.getAttribute('data-on') || 'Образец выбран ✓') : (b.getAttribute('data-off') || 'Получить образец');
+      var t = b.querySelector('[data-t]'); if(t) t.textContent = on ? (b.getAttribute('data-on') || 'Образец выбран ✓') : (b.getAttribute('data-off') || 'Заказать образец');
     });
     renderSheet();
   }
@@ -197,7 +197,7 @@
       $$('[data-quick]', root).forEach(function(b){ var k = b.getAttribute('data-quick'), v = b.getAttribute('data-v'); b.classList.toggle('is-on', v === '*' ? !state.sel[k].length : state.sel[k].indexOf(v) >= 0); });
       /* активные фильтры чипами */
       var chips = [];
-      FAC.forEach(function(f){ state.sel[f.k].forEach(function(v){ var o = f.opts.filter(function(x){ return x[0] === v; })[0]; chips.push('<button type="button" class="chip chip--x" data-k="' + f.k + '" data-v="' + esc(v) + '">' + esc(o ? o[1] : v) + '</button>'); }); });
+      FAC.forEach(function(f){ state.sel[f.k].forEach(function(v){ var o = f.opts.filter(function(x){ return x[0] === v; })[0]; chips.push('<button type="button" class="chip chip--x" data-k="' + f.k + '" data-v="' + esc(v) + '">' + esc(o ? (o[3] || o[1]) : v) + '</button>'); }); });
       if(state.inStock) chips.push('<button type="button" class="chip chip--x" data-k="in">В наличии</button>');
       /* на телефоне фильтры спрятаны в панель — на кнопке видно, сколько их включено */
       $$('[data-filters-open]', root).forEach(function(b){ b.textContent = 'Фильтры' + (chips.length ? ' · ' + chips.length : ''); });
@@ -265,10 +265,10 @@
     function colorTile(x){
       var a = x[0], c = x[1];
       return '<article class="pcard ccard"><a class="pcard__media" href="' + c[5] + '"><img src="' + c[3] + '" alt="' + esc(a.n + ', ' + c[1]) + '" loading="lazy">' +
-        '<span class="pcard__badges">' + (c[7] ? '' : '<span class="badge badge--g">Под заказ</span>') + '</span></a>' +
+        '<span class="pcard__badges">' + (c[7] ? '' : '<span class="badge badge--g">Нет в наличии</span>') + '</span></a>' +
         '<div class="pcard__body"><h3 class="pcard__name"><a href="' + c[5] + '">' + esc(c[1]) + '</a></h3><p class="pcard__meta">' + esc(a.n) + ' · ' + esc(c[0]) + '</p>' +
         '<p class="pcard__price">' + (c[6] ? rub(c[6]) + ' ₽ <small>/ ' + esc(a.un) + (a.tr ? ' от рулона' : '') + '</small>' : '<small>Цена по запросу</small>') + '</p></div>' +
-        (a.pc ? '' : '<button type="button" class="pcard__quick" data-sample-btn data-sku="' + esc(c[0]) + '" data-art="' + esc(a.n) + '" data-color="' + esc(c[1]) + '" data-img="' + c[4] + '" data-url="' + c[5] + '"><span data-t>Получить образец</span></button>') + '</article>';
+        (a.pc ? '' : '<button type="button" class="pcard__quick" data-sample-btn data-sku="' + esc(c[0]) + '" data-art="' + esc(a.n) + '" data-color="' + esc(c[1]) + '" data-img="' + c[4] + '" data-url="' + c[5] + '"><span data-t>Заказать образец</span></button>') + '</article>';
     }
     function plural(n, a, b, c){ var m = n % 100, k = n % 10; if(m > 10 && m < 20) return c; if(k === 1) return a; if(k > 1 && k < 5) return b; return c; }
     $('[data-sort]', root).value = state.sort;
@@ -306,7 +306,8 @@
         var cells = [['до 10 м', 'розница', c.tiers[0]], ['от 10 м', 'на отрез', c.tiers[1]], ['от рулона', 'опт', c.tiers[2]]];
         e.innerHTML = cells.map(function(x, i){ return '<div class="ptiers__c' + (i === 2 ? ' is-best' : '') + '"><span class="ptiers__q">' + esc(x[0]) + '</span><b>' + rub(x[2]) + ' ₽</b><span class="ptiers__s">' + x[1] + '</span></div>'; }).join('');
       });
-      $$('[data-c-stock]', root).forEach(function(e){ e.textContent = !c.in ? 'Под заказ' : c.bal ? 'В наличии: ' + rub(c.bal) + ' м на складе в СПб' : 'В наличии на складе в СПб'; e.classList.toggle('is-out', !c.in); });
+      $$('[data-c-stock]', root).forEach(function(e){ e.textContent = !c.in ? 'Нет в наличии' : c.bal ? 'В наличии: ' + rub(c.bal) + ' м на складе в СПб' : 'В наличии на складе в СПб'; e.classList.toggle('is-out', !c.in); });
+      $$('[data-pdp-notify]', root).forEach(function(b){ b.hidden = !!c.in; b.setAttribute('data-subject', 'Сообщить о поступлении: ' + d.n + ' — ' + c.name + ', ' + c.sku); });
       $$('.pdp__sws .sw', root).forEach(function(s, k){ s.classList.toggle('is-sel', k === i); s.setAttribute('aria-checked', k === i ? 'true' : 'false'); });
       bSample.forEach(function(b){ b.setAttribute('data-sku', c.sku); b.setAttribute('data-color', c.name); b.setAttribute('data-img', c.sw); b.setAttribute('data-url', c.url); });
       bInv.forEach(function(b){ b.setAttribute('data-subject', d.n + ' (арт. ' + d.code + ') — ' + c.name + ', ' + c.sku); });
