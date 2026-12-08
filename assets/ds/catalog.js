@@ -327,7 +327,9 @@
       s.addEventListener('click', function(e){ e.preventDefault(); sel(k, true); });
       if(fine) s.addEventListener('pointerenter', function(){ mimg.src = cols[k].big; });
     });
-    $('.pdp__sws', root).addEventListener('pointerleave', function(){ mimg.src = cols[cur].big; });
+    /* у товара с одной позицией (фурнитура, слайдер) блока выбора нет — без проверки скрипт карточки падал (8 дек 2026) */
+    var swsBox = $('.pdp__sws', root);
+    if(swsBox) swsBox.addEventListener('pointerleave', function(){ mimg.src = cols[cur].big; });
     $$('[data-thumb]', root).forEach(function(t){ t.addEventListener('click', function(e){ e.preventDefault(); sel(+t.getAttribute('data-thumb'), true); main.scrollIntoView({behavior:'smooth', block:'nearest'}); }); });
     /* лупа */
     main.addEventListener('click', function(){ main.classList.toggle('is-zoom'); });
