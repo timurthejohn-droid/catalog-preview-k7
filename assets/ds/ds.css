@@ -1253,6 +1253,8 @@ button[aria-busy="true"]{opacity:.7;cursor:progress}
 .lfinal__tel a:hover{border-color:var(--yellow)}
 .lfinal__card{grid-column:8/-1;background:var(--paper);color:var(--ink);padding:clamp(20px,2.2vw,32px);align-self:start}
 .lfinal__card .lbl{display:block;margin-bottom:14px}
+/* карточка светлая внутри тёмной секции: подпись «Оставить заявку» брала цвет тёмного фона и пропадала (8 дек 2026) */
+.dark .lfinal__card .lbl{color:var(--ink-2)}
 @media (max-width:900px){.lfinal__l,.lfinal__card{grid-column:1/-1}}
 
 /* мобильная панель «позвонить / расчёт» */
@@ -3306,3 +3308,48 @@ a.zc:hover{text-decoration:underline;text-underline-offset:.2em}
 /* прайс-листы: компактная шапка страницы, таблица выше (5 дек 2026: «много пустого пространства») */
 .phead:has(~ section .plist){padding-bottom:8px}
 .phead:has(~ section .plist) .t-h1{font-size:clamp(34px,3.6vw,54px)}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   ПОЛЯ С ПЛАВАЮЩЕЙ ПОДПИСЬЮ (8 дек 2026, просьба пользователя)
+   Подпись стоит внутри поля как подсказка. В фокусе или когда поле заполнено, она уезжает
+   вверх и уменьшается до 75 %, в фокусе окрашивается акцентным цветом. Анимация — только
+   transform, 200 мс. Подсказка (placeholder) видна только в активном поле.
+   ⚠️ «Поле пустое» CSS узнаёт по :placeholder-shown, поэтому у каждого поля есть placeholder
+   (пробел ставит tpl.fl_placeholders при записи страницы). Так подпись встаёт верно и при
+   автозаполнении браузера, и при подстановке черновика скриптом — там нет события input.
+   ⚠️ Всё под :has(): браузер без него (iOS до 15.4) покажет прежнюю подпись над полем.
+   ⚠️ :not(#\9) поднимает вес селектора до уровня id, иначе отступы перебивают #lead .input
+   и #contacts .input. Калькуляторы («Вместо Китая», доставка tkany) — не формы заявки, не трогаем.
+   ══════════════════════════════════════════════════════════════════════════ */
+:root{--accent-ink:var(--ink);--fl-c:var(--ink-2);--fl-rest:var(--ink-3);--fl-acc:var(--accent-ink);--fl-ph:var(--ink-3)}
+.dark{--fl-c:var(--on-dark-2);--fl-rest:var(--on-dark-2);--fl-acc:var(--yellow);--fl-ph:rgba(244,241,232,.45)}
+.lfinal__card,.sheet__panel{--fl-c:var(--ink-2);--fl-rest:var(--ink-3);--fl-acc:var(--accent-ink);--fl-ph:var(--ink-3)}
+form .field:not(#\9):has(> span + :is(.input,.textarea,.select)){position:relative;display:block;--fl-y:11px}
+form .field:not(#\9):has(> span + :is(.input,.textarea,.select)) > span{
+  position:absolute;z-index:1;left:15px;top:0;height:100%;max-height:50px;max-width:calc((100% - 30px) / .75);
+  display:flex;align-items:center;overflow:hidden;white-space:nowrap;pointer-events:none;
+  font:400 16px/1.2 var(--f-sans);letter-spacing:-.005em;text-transform:none;color:var(--fl-c);
+  transform-origin:0 50%;transform:translateY(calc(-50% + var(--fl-y))) scale(.75);
+  transition:transform .2s var(--ease-out);will-change:transform}
+form .field:not(#\9):has(> span + :is(.input,.textarea,.select)) > :is(.input,.select){padding-top:19px;padding-bottom:5px;line-height:1.25}
+form .field:not(#\9):has(> span + .textarea) > .textarea{padding-top:25px}
+form .field:not(#\9):has(> span + .select) > .select{background-position:calc(100% - 19px) calc(50% + 3px),calc(100% - 14px) calc(50% + 3px)}
+/* пусто и не в фокусе — подпись на месте подсказки */
+/* ширина поднятой подписи — с учётом уменьшения до 75 %, иначе узкое поле обрезает её раньше времени */
+form .field:not(#\9):has(> span + :is(.input,.textarea):placeholder-shown:not(:focus)) > span{transform:none;color:var(--fl-rest);max-width:calc(100% - 30px)}
+/* в фокусе — акцентный цвет у подписи и рамки */
+form .field:not(#\9):has(> span + :is(.input,.textarea,.select):focus) > span{color:var(--fl-acc)}
+form .field:not(#\9):has(> span + :is(.input,.textarea,.select)) > :is(.input,.textarea,.select):focus{border-color:var(--fl-acc)}
+/* подсказка — только в активном поле */
+form .field:not(#\9):has(> span + :is(.input,.textarea)) > :is(.input,.textarea)::placeholder{color:transparent;opacity:1}
+form .field:not(#\9):has(> span + :is(.input,.textarea)) > :is(.input,.textarea):focus::placeholder{color:var(--fl-ph)}
+/* кнопки каналов и поле контакта — одна группа: прежний отступ оставался от подписи над полем */
+form .chs:has(+ .field > span + .input){margin-bottom:0}
+/* первый экран на низких экранах: поле имени ниже (42 px) — подпись и текст плотнее */
+@media (max-height:740px){
+  .lmag form .field--tight:not(#\9):has(> span + .input){--fl-y:9px}
+  .lmag form .field--tight:not(#\9):has(> span + .input) > .input{padding-top:16px;padding-bottom:3px;line-height:1.2}
+}
+@media (prefers-reduced-motion:reduce){
+  form .field:not(#\9):has(> span + :is(.input,.textarea,.select)) > span{transition:none}
+}

@@ -660,12 +660,13 @@
     return _def;
   }
   var CH = {
-    phone: {label:'Телефон',  type:'tel',   im:'tel',   ac:'tel',   ph:'+7 ___ ___-__-__', cb:'Перезвоним в течение рабочего дня.'},
-    tg:    {label:'Telegram', type:'text',  im:'text',  ac:'off',   ph:'@ник или телефон', cb:'Напишем в Telegram в течение рабочего дня.'},
-    wa:    {label:'WhatsApp', type:'tel',   im:'tel',   ac:'tel',   ph:'+7 ___ ___-__-__', cb:'Напишем в WhatsApp в течение рабочего дня.'},
-    mail:  {label:'Почта',    type:'email', im:'email', ac:'email', ph:'name@company.ru',  cb:'Ответим на почту в течение рабочего дня.'},
-    max:   {label:'MAX',      type:'tel',   im:'tel',   ac:'tel',   ph:'+7 ___ ___-__-__', cb:'Напишем в MAX в течение рабочего дня.'}  /* tkany.com, 2 дек 2026 */
+    phone: {label:'Телефон',  fl:'Номер телефона',          type:'tel',   im:'tel',   ac:'tel',   ph:'+7 (999) 123-45-67', cb:'Перезвоним в течение рабочего дня.'},
+    tg:    {label:'Telegram', fl:'Telegram: ник или номер', type:'text',  im:'text',  ac:'off',   ph:'@ник или телефон',   cb:'Напишем в Telegram в течение рабочего дня.'},
+    wa:    {label:'WhatsApp', fl:'Номер WhatsApp',          type:'tel',   im:'tel',   ac:'tel',   ph:'+7 (999) 123-45-67', cb:'Напишем в WhatsApp в течение рабочего дня.'},
+    mail:  {label:'Почта',    fl:'Электронная почта',       type:'email', im:'email', ac:'email', ph:'name@company.ru',    cb:'Ответим на почту в течение рабочего дня.'},
+    max:   {label:'MAX',      fl:'Номер в MAX',             type:'tel',   im:'tel',   ac:'tel',   ph:'+7 (999) 123-45-67', cb:'Напишем в MAX в течение рабочего дня.'}  /* tkany.com, 2 дек 2026 */
   };
+  /* fl — подпись внутри поля (плавающая, 8 дек 2026); совпадает с последним элементом tpl.CHANNELS. */
   /* Проверка контакта под выбранный канал. Нужна здесь, а не только на сервере:
      иначе человек жмёт кнопку, ждёт ответ и получает общую ошибку без подсказки, что чинить. */
   function chValid(kind, v){
@@ -673,7 +674,10 @@
     var digits = v.replace(/\D+/g, '') || '';
     if(kind === 'mail') return /^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$/.test(v);
     if(kind === 'tg') return /^@?[A-Za-z0-9_]{4,32}$/.test(v) || digits.length >= 10;
-    return digits.length >= 10;
+    /* Номер другой страны маска не трогает (его можно только вставить целиком) — хватает длины.
+       Российский — ровно 10 цифр после «+7»: «+7 (999) 123-45-6» раньше проходил (10 цифр вместе с 7). */
+    if(telForeign(v)) return digits.length >= 9;
+    return telLocal(v).length === 10;
   }
   function chErrText(kind, empty){
     if(empty) return 'Оставьте контакт — иначе мы не сможем ответить.';
@@ -693,7 +697,7 @@
   function draftSave(f){
     try{
       var inp = $('[data-ch-input]', f), nm = $('[name=name]', f), d = {};
-      if(inp && inp.value.trim()) d.c = inp.value.trim().slice(0, 120);
+      var cv = contactVal(inp); if(cv) d.c = cv.slice(0, 120);
       if(nm && nm.value.trim()) d.n = nm.value.trim().slice(0, 120);
       if(f._ch) d.ch = f._ch;
       if(d.c || d.n) sessionStorage.setItem(DRAFT, JSON.stringify(d));
@@ -711,7 +715,8 @@
         if(b && b.getAttribute('aria-pressed') !== 'true') b.click();
       }
       var inp = $('[data-ch-input]', f), nm = $('[name=name]', f);
-      if(inp && !inp.value && d.c) inp.value = d.c;
+      /* «+7 » могла подставить маска при фокусе (кнопка канала фокусирует поле) — это ещё не значение */
+      if(inp && d.c && !contactVal(inp)) inp.value = d.c;
       if(nm && !nm.value && d.n) nm.value = d.n;
     });
   }
@@ -730,8 +735,11 @@
     }, true);
     var flush = function(){
       $$('form[data-form]').forEach(function(f){
+        /* отправленную форму не сохраняем: поля в ней остаются заполненными, и при уходе со страницы
+           черновик записался бы заново и всплыл в следующей форме (найдено 8 дек 2026) */
+        if(f.classList.contains('is-sent')) return;
         var i = $('[data-ch-input]', f), n = $('[name=name]', f);
-        if((i && i.value.trim()) || (n && n.value.trim())) draftSave(f);
+        if(contactVal(i) || (n && n.value.trim())) draftSave(f);
       });
     };
     document.addEventListener('pagehide', flush);
@@ -741,6 +749,126 @@
     /* заявка ушла — черновик больше не нужен, иначе всплыл бы в следующей форме */
     document.addEventListener('ice:sent', draftForget, true);
     draftApply();
+  }
+  /* ── маска телефона «+7 (999) 123-45-67» (8 дек 2026, просьба пользователя) ─────────────
+     «+7» появляется при фокусе и не стирается, пока человек в поле. Если первой цифрой набрали
+     7 или 8 (привычка писать «8 999…»), она в номер не попадает. Номер, вставленный целиком
+     (89991234567, +7 999…, 8 (812) …), разбирается так же. Ушёл из пустого поля — «+7» исчезает,
+     подпись возвращается на место (её положение CSS считает по :placeholder-shown).
+     ⚠️ Восьмёрка, за которой набрали 0, 1 или 2, — это начало кода (812, 800, 820), а не «8» перед
+     номером: коды в России начинаются с 3, 4, 8 и 9. Такую восьмёрку возвращаем в номер.
+     ⚠️ Номер другой страны (+375…, +998…) маска не трогает — его можно вставить целиком.
+     Работает на любом поле type="tel" внутри формы: у поля контакта тип меняется вместе с каналом
+     (WhatsApp, телефон, MAX — tel; Telegram и почта — нет). */
+  function telForeign(v){ return /^\s*\+\s*[0-689]/.test(String(v || '')); }
+  function telPref(v){ v = String(v || ''); return /^\s*\+\s*7/.test(v) || /^\s*7\s*\(/.test(v); }
+  /* цифры номера без «+7». typing=true — разбор по ходу набора: лишнюю 11-ю цифру в конце
+     тогда не считаем «восьмёркой спереди» (иначе номер с кодом 812 поехал бы при опечатке) */
+  function telLocal(v, typing){
+    v = String(v || '');
+    var d = v.replace(/\D+/g, '');
+    if(telPref(v)) d = d.slice(1);
+    if(!typing && d.length >= 11 && /^[78]/.test(d)) d = d.slice(1);
+    return d;
+  }
+  function telFmt(d){
+    d = d.slice(0, 10);
+    var s = '+7 ';
+    if(!d) return s;
+    s += '(' + d.slice(0, 3);
+    if(d.length > 3) s += ') ' + d.slice(3, 6);
+    if(d.length > 6) s += '-' + d.slice(6, 8);
+    if(d.length > 8) s += '-' + d.slice(8, 10);
+    return s;
+  }
+  /* позиция каретки сразу после n-й цифры номера (без «+7») */
+  function telCaret(s, n){
+    if(n <= 0){ var b = s.indexOf('('); return b > 0 ? b + 1 : s.length; }
+    for(var i = 3, k = 0; i < s.length; i++){
+      if(/\d/.test(s.charAt(i)) && ++k === n) return i + 1;
+    }
+    return s.length;
+  }
+  function isTel(el){ return !!(el && el.tagName === 'INPUT' && el.type === 'tel' && el.closest && el.closest('form')); }
+  /* значение поля контакта; «+7 » без цифр — ещё не контакт */
+  function contactVal(el){
+    if(!el) return '';
+    var v = (el.value || '').trim();
+    if(isTel(el) && !el._raw && !telLocal(v)) return '';
+    return v;
+  }
+  function telSet(el, loc, n){
+    el.value = telFmt(loc);
+    el._prev = loc.slice(0, 10);
+    if(document.activeElement === el){
+      var p = telCaret(el.value, Math.min(n, el._prev.length));
+      try{ el.setSelectionRange(p, p); }catch(err){}
+    }
+  }
+  function phoneMask(){
+    document.addEventListener('focusin', function(e){
+      var el = e.target; if(!isTel(el)) return;
+      if(el._raw && telForeign(el.value)) return;
+      el._raw = false;
+      var loc = telLocal(el.value);
+      el._prev = loc.slice(0, 10);
+      /* В заполненном поле каретку и выделение не трогаем: человек мог войти, чтобы стереть всё */
+      if(loc){ var fv = telFmt(loc); if(el.value !== fv) el.value = fv; return; }
+      el._drop = null; el._dropped = false;
+      el.value = '+7 ';
+      try{ el.setSelectionRange(3, 3); }catch(err){}
+      /* Safari ставит каретку туда, куда нажали, уже после focus — переносим в конец на следующем кадре */
+      requestAnimationFrame(function(){
+        if(document.activeElement !== el || !isTel(el) || telLocal(el.value)) return;
+        var p = el.value.length; try{ el.setSelectionRange(p, p); }catch(err){}
+      });
+    });
+    document.addEventListener('focusout', function(e){
+      var el = e.target; if(!isTel(el)) return;
+      if(el._raw && telForeign(el.value)) return;
+      if(!telLocal(el.value)){ el.value = ''; el._prev = ''; el._raw = false; }
+    });
+    document.addEventListener('paste', function(e){
+      var el = e.target; if(!isTel(el)) return;
+      var cd = e.clipboardData || window.clipboardData, t = cd ? (cd.getData('text') || '') : '';
+      if(t.replace(/\D+/g, '').length < 10) return;      /* кусок номера вставится как обычно, маска разберёт */
+      e.preventDefault();
+      if(telForeign(t)){ el._raw = true; el.value = t.trim().slice(0, 40); el._prev = ''; }
+      else { el._raw = false; var loc = telLocal(t); telSet(el, loc, loc.length); }
+      /* синтетическое input: черновик, цель «начал заполнять» и снятие ошибки работают как при наборе */
+      el.dispatchEvent(new Event('input', {bubbles: true}));
+    });
+    document.addEventListener('input', function(e){
+      var el = e.target; if(!isTel(el)) return;
+      var v = el.value;
+      if(el._raw){ if(telForeign(v)) return; el._raw = false; }
+      if(telForeign(v) && !e.inputType) return;
+      var pos = el.selectionStart == null ? v.length : el.selectionStart;
+      /* набрали перед «+7» (каретка стояла в самом начале) — переносим набранное за «+7» */
+      var k = v.indexOf('+7');
+      if(k > 0 && !telPref(v)){
+        var pre = v.slice(0, k).replace(/\D+/g, '');
+        v = '+7' + pre + ' ' + v.slice(k + 2); pos = 2 + pre.length;
+      }
+      var nd = v.slice(0, pos).replace(/\D+/g, '').length;
+      if(telPref(v) && nd > 0) nd -= 1;
+      var prev = el._prev || '', loc = telLocal(v, true), add = loc.length - prev.length, it = e.inputType || '';
+      /* вставили или подставили сразу много цифр (автозаполнение, «8 999…» целиком) — разбираем как целый номер */
+      if((add > 1 || !it) && loc.length >= 11 && /^[78]/.test(loc)){ loc = loc.slice(1); nd = Math.max(0, nd - 1); add = loc.length - prev.length; }
+      if(add === 0 && it === 'deleteContentBackward' && nd > 0 && loc === prev){
+        /* стёрли скобку, пробел или дефис — стираем цифру перед ним, иначе каретка «застревает» */
+        loc = loc.slice(0, nd - 1) + loc.slice(nd); nd -= 1;
+      }else if(add === 0 && it === 'deleteContentForward' && loc === prev){
+        loc = loc.slice(0, nd) + loc.slice(nd + 1);
+      }else if(add === 1 && !prev && el._drop === '8' && /^[012]$/.test(loc)){
+        loc = '8' + loc; nd = 2; el._drop = null;          /* 81…, 80…, 82… — это код города */
+      }else if(add === 1 && !prev && !el._dropped && /^[78]$/.test(loc) && /^insert/.test(it)){
+        el._drop = loc; el._dropped = true; loc = ''; nd = 0;   /* «7» или «8» первой цифрой — не в номер */
+      }else if(add !== 0){
+        el._drop = null;
+      }
+      telSet(el, loc, nd);
+    }, true);
   }
   function channels(){
     document.addEventListener('click', function(e){
@@ -758,7 +886,7 @@
         if(inp.hasAttribute('aria-label')) inp.setAttribute('aria-label', c.label);
         try{ inp.focus({preventScroll: true}); }catch(err){ try{ inp.focus(); }catch(e2){} }
       }
-      var lab = $('[data-ch-label]', f); if(lab) lab.textContent = c.label;
+      var lab = $('[data-ch-label]', f); if(lab) lab.textContent = c.fl || c.label;
       /* Строка «когда ответим» обязана совпадать с выбранным каналом — иначе мы обещаем
          звонок тому, кто просил написать. Для телефона возвращаем текст, посчитанный
          callbackNote() по московскому времени (он учитывает нерабочие часы). */
@@ -876,9 +1004,9 @@
           var ce = $('.cerr', f);
           if(!ce){
             ce = document.createElement('p'); ce.className = 'cerr'; ce.setAttribute('role', 'alert');
-            (ci.closest('.field') || ci.closest('.lmag__row') || ci).insertAdjacentElement('afterend', ce);
+            (ci.closest('.lmag__row') || ci.closest('.field') || ci).insertAdjacentElement('afterend', ce);
           }
-          ce.textContent = chErrText(kind, !val);
+          ce.textContent = chErrText(kind, !contactVal(ci));
           try{ ci.focus({preventScroll: true}); }catch(err){ try{ ci.focus(); }catch(e2){} }
           return;
         }
@@ -1231,6 +1359,6 @@
     addEventListener('scroll', on, {passive: true});
   }
 
-  function init(){ header(); sideMenu(); reveal(); heroVideo(); rails(); hscroll(); accordions(); themes(); yacht(); liquid(); sheets(); channels(); forms(); draftWatch(); search(); draftNote(); loader(); cookieBar(); b24chat(); msgrClicks(); lazyFrames(); outbound(); scrollDepth(); callbackNote(); }
+  function init(){ header(); sideMenu(); reveal(); heroVideo(); rails(); hscroll(); accordions(); themes(); yacht(); liquid(); sheets(); phoneMask(); channels(); forms(); draftWatch(); search(); draftNote(); loader(); cookieBar(); b24chat(); msgrClicks(); lazyFrames(); outbound(); scrollDepth(); callbackNote(); }
   if(document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
 })();
