@@ -127,6 +127,9 @@
       if(got.length) state.sel[k] = got;
     });
     if(q.get('in') === '1') state.inStock = true;
+    var h1t = data.h1map && data.h1map[q.get('s') || ''];
+    if(h1t){ var h1 = $('.phead--plp h1'); if(h1) h1.textContent = h1t; document.title = h1t + ' — оптом со склада в Санкт-Петербурге | tkany.com';
+      var cur_ = $('.crumbs [aria-current]'); if(cur_) cur_.textContent = h1t; }
     if(q.get('sort')) state.sort = q.get('sort');
     if(q.get('view') === 'colors') state.view = 'colors';
 
@@ -204,9 +207,10 @@
       if(chips.length) chips.push('<button type="button" class="chip" data-clear>Сбросить всё</button>');
       activeBox.innerHTML = chips.join('');
       /* сетка */
-      var colorSel = state.sel.col;
+      var colorSel = state.sel.col || [];
       var nColors = 0; list.forEach(function(a){ a.cols.forEach(function(c){ if((!colorSel.length || colorSel.some(function(x){ return c[2].split('|').indexOf(x) >= 0; })) && (!state.inStock || c[7])) nColors++; }); });
-      var cnt = state.view === 'colors' ? nColors + ' ' + plural(nColors, 'цвет', 'цвета', 'цветов') : list.length + ' ' + plural(list.length, 'артикул', 'артикула', 'артикулов') + ' · ' + nColors + ' ' + plural(nColors, 'цвет', 'цвета', 'цветов');
+      var CU = data.cu || ['цвет', 'цвета', 'цветов'];
+      var cnt = state.view === 'colors' ? nColors + ' ' + plural(nColors, CU[0], CU[1], CU[2]) : list.length + ' ' + plural(list.length, 'артикул', 'артикула', 'артикулов') + ' · ' + nColors + ' ' + plural(nColors, CU[0], CU[1], CU[2]);
       $$('[data-count]', root).forEach(function(el){ el.textContent = cnt; });
       $$('[data-view]', root).forEach(function(b){ b.classList.toggle('is-on', b.getAttribute('data-view') === state.view); });
       if(state.view === 'arts'){
@@ -245,6 +249,8 @@
         if(q && !q.hasAttribute('data-def-sku')) ['sku','color','img','url'].forEach(function(k){ q.setAttribute('data-def-' + k, q.getAttribute('data-' + k)); });
         var c = colorSel.length ? a.cols.filter(function(x){ return (!state.inStock || x[7]) && colorSel.some(function(f){ return x[2].split('|').indexOf(f) >= 0; }); })[0] : null;
         img.src = c ? c[3] : img.getAttribute('data-def');
+        var ql = card.querySelector('[data-qs]');
+        if(ql){ if(!ql.hasAttribute('data-def')) ql.setAttribute('data-def', ql.getAttribute('href')); ql.setAttribute('href', c ? c[5] + '#obrazec' : ql.getAttribute('data-def')); }
         if(q) ['sku','color','img','url'].forEach(function(k, j){ q.setAttribute('data-' + k, c ? [c[0], c[1], c[4], c[5]][j] : q.getAttribute('data-def-' + k)); });
         $$('.sw', card).forEach(function(sw, k){ sw.classList.toggle('is-sel', c ? sw.getAttribute('data-sku') === c[0] : k === 0); });
       });
@@ -265,10 +271,10 @@
     function colorTile(x){
       var a = x[0], c = x[1];
       return '<article class="pcard ccard"><a class="pcard__media" href="' + c[5] + '"><img src="' + c[3] + '" alt="' + esc(a.n + ', ' + c[1]) + '" loading="lazy">' +
-        '<span class="pcard__badges">' + (c[7] ? '' : '<span class="badge badge--g">Нет в наличии</span>') + '</span></a>' +
+        '<span class="pcard__badges">' + (c[7] ? '' : '<span class="badge badge--r">Нет в наличии</span>') + '</span></a>' +
         '<div class="pcard__body"><h3 class="pcard__name"><a href="' + c[5] + '">' + esc(c[1]) + '</a></h3><p class="pcard__meta">' + esc(a.n) + ' · ' + esc(c[0]) + '</p>' +
         '<p class="pcard__price">' + (c[6] ? rub(c[6]) + ' ₽ <small>/ ' + esc(a.un) + (a.tr ? ' от рулона' : '') + '</small>' : '<small>Цена по запросу</small>') + '</p></div>' +
-        (a.pc ? '' : '<button type="button" class="pcard__quick" data-sample-btn data-sku="' + esc(c[0]) + '" data-art="' + esc(a.n) + '" data-color="' + esc(c[1]) + '" data-img="' + c[4] + '" data-url="' + c[5] + '"><span data-t>Заказать образец</span></button>') + '</article>';
+        (a.pc ? '' : '<a class="pcard__quick" href="' + c[5] + '#obrazec" data-qs><span data-t>Заказать образец</span></a>') + '</article>';
     }
     function plural(n, a, b, c){ var m = n % 100, k = n % 10; if(m > 10 && m < 20) return c; if(k === 1) return a; if(k > 1 && k < 5) return b; return c; }
     $('[data-sort]', root).value = state.sort;
@@ -283,6 +289,7 @@
       if(sw.getAttribute('data-img') && img.getAttribute('src') !== sw.getAttribute('data-img')) img.src = sw.getAttribute('data-img');
       $$('.sw', card).forEach(function(s){ s.classList.toggle('is-sel', s === sw); });
       if(q){ ['sku','color','img','url'].forEach(function(k){ q.setAttribute('data-' + k, sw.getAttribute('data-' + k)); }); syncButtons(); }
+      var ql = card.querySelector('[data-qs]'); if(ql && sw.getAttribute('data-url')) ql.setAttribute('href', sw.getAttribute('data-url') + '#obrazec');
     });
   }
 
@@ -292,6 +299,8 @@
     var d = JSON.parse($('#pdp-data').textContent), cols = d.cols, cur = d.sel || 0;
     var main = $('.pdp__main', root), mimg = $('img', main);
     var bSample = $$('[data-pdp-sample]'), bInv = $$('[data-pdp-invoice]');
+    /* пришли по «Заказать образец» из каталога (#obrazec): если выбор цвета ниже экрана (телефон) — докручиваем к нему */
+    if(location.hash === '#obrazec'){ var ob = document.getElementById('obrazec'); if(ob) setTimeout(function(){ if(ob.getBoundingClientRect().top > innerHeight * .55) ob.scrollIntoView({block: 'start'}); }, 80); }
     function sel(i, push){
       cur = i; var c = cols[i];
       var nimg = new Image(); nimg.src = c.big; nimg.onload = function(){ mimg.src = c.big; };
@@ -378,8 +387,8 @@
         var r = [];
         $$('td', tr).forEach(function(td){
           var v = td.getAttribute('data-rub'), cs = +td.getAttribute('colspan') || 1;
-          var sub = td.querySelector('.plist__sub:not(.plist__msub)');
-          var t = v ? String(val(+v)).replace('.', ',') : td.querySelector('.plist__msub') ? td.firstChild.textContent + (sub ? ' (' + sub.textContent + ')' : '') : td.textContent.trim();
+          var subs = $$('.plist__sub', td).map(function(x){ return x.textContent.trim(); }).filter(Boolean);
+          var t = v ? String(val(+v)).replace('.', ',') : td.classList.contains('plist__name') ? td.firstChild.textContent.trim() + (subs.length ? ' (' + subs.join(' · ') + ')' : '') : td.textContent.trim();
           r.push(t); for(var i = 1; i < cs; i++) r.push('');
         });
         rows.push(r);

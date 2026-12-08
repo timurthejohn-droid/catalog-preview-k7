@@ -212,6 +212,15 @@
         b.addEventListener('pointerenter', function(e){ if(e.pointerType !== 'mouse' || !wide()) return; clearTimeout(t); t = setTimeout(function(){ show(b.getAttribute('data-dgo')); }, 70); });
         b.addEventListener('pointerleave', function(){ clearTimeout(t); });
       });
+      /* наведение на пункт без подменю (корень) закрывает подменю прежнего раздела и снимает с него подсветку
+         (5 дек 2026, замечание команды: «если нет перехода — остаётся подсвеченным предыдущий выбор») */
+      $$('[data-dpanel="root"] .dlink:not([data-dgo])', dn).forEach(function(x){
+        x.addEventListener('pointerenter', function(e){
+          if(e.pointerType !== 'mouse' || !wide()) return;
+          $$('.dpanel', dn).forEach(function(p){ if(p.getAttribute('data-dpanel') !== 'root') p.classList.remove('is-cur','is-prev'); });
+          var r = $('[data-dpanel="root"]', dn); r.classList.remove('is-prev'); r.classList.add('is-cur'); mark(null);
+        });
+      });
       /* пункт с подпунктами («Спортивная одежда»): компьютер — колонка справа по наведению или первому нажатию,
          повторное нажатие ведёт на страницу раздела; телефон — своя панель с кнопкой «назад» */
       function subOn(a, on){
